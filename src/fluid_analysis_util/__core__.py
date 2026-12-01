@@ -127,5 +127,24 @@ def compute_mean_eps(cell_eps_sums, cell_counts):
 def compute_velocity_grad_tensor(face_mean_velocities: np.ndarray, chunk_size: int, grid_size: int) -> np.ndarray:
     """
     Compute the velocity gradient tensor for each cell.
+
+    ### Parameter
+    #### face_mean_velocities: np.ndarray
+        Array containing the mean velocities on each face.
+    #### chunk_size: int
+        Size of each chunk.
+    #### grid_size: int
+        Size of the grid.
+
+    ### Return value
+    #### np.ndarray
+        Array containing the velocity gradient tensors for each cell.
     """
-    velocity_grad_tensors = np.zeros((chunk_size, chunk_size, chunk_size, 3, 3))
+    if chunk_size < 2:
+        raise ValueError("chunk_size must be at least 2")
+
+    spacing = 2 * np.pi / (chunk_size - 1) / grid_size
+    dv_dx = (face_mean_velocities[:, :, :, 1, :] - face_mean_velocities[:, :, :, 0, :]) / spacing
+    dv_dy = (face_mean_velocities[:, :, :, 3, :] - face_mean_velocities[:, :, :, 2, :]) / spacing
+    dv_dz = (face_mean_velocities[:, :, :, 5, :] - face_mean_velocities[:, :, :, 4, :]) / spacing
+    return np.stack([dv_dx, dv_dy, dv_dz], axis=-1)

@@ -4,6 +4,7 @@ from fluid_analysis_util.__core__ import (
     accumulate_cell_metrics,
     compute_face_mean_velocity,
     compute_mean_eps,
+    compute_velocity_grad_tensor,
 )
 
 
@@ -138,3 +139,53 @@ def test_compute_mean_eps_avoids_zero_division() -> None:
         result,
         np.array([[5.0, 0.0], [4.0, 9.0]]),
     )
+
+
+def test_compute_velocity_grad_tensor_has_chunk_cube_shape() -> None:
+    chunk_size = 3
+    face_mean_velocities = np.zeros(
+        (chunk_size, chunk_size, chunk_size, 6, 3),
+        dtype=np.float64,
+    )
+
+    result = compute_velocity_grad_tensor(
+        face_mean_velocities,
+        chunk_size=chunk_size,
+        grid_size=4096,
+    )
+
+    assert result.shape == (chunk_size, chunk_size, chunk_size, 3, 3)
+
+
+def test_compute_velocity_grad_tensor_calculates_velocity_derivatives() -> None:
+    chunk_size = 2
+    grid_size = 4096
+    spacing = 2 * np.pi / (chunk_size - 1) / grid_size
+
+    face_mean_velocities = np.zeros((chunk_size, chunk_size, chunk_size, 6, 3))
+
+    face_mean_velocities[:, :, :, 0, :] = 0.0
+    face_mean_velocities[:, :, :, 1, :] = spacing * np.array([1.0, 2.0, 3.0])
+    face_mean_velocities[:, :, :, 2, :] = 0.0
+    face_mean_velocities[:, :, :, 3, :] = spacing * np.array([4.0, 5.0, 6.0])
+    face_mean_velocities[:, :, :, 4, :] = 0.0
+    face_mean_velocities[:, :, :, 5, :] = spacing * np.array([7.0, 8.0, 9.0])
+
+    result = compute_velocity_grad_tensor(
+        face_mean_velocities,
+        chunk_size=chunk_size,
+        grid_size=grid_size,
+    )
+
+    expected = np.array(
+        [
+            [1.0, 4.0, 7.0],
+            [2.0, 5.0, 8.0],
+            [3.0, 6.0, 9.0],
+        ]
+    )
+    expected = np.broadcast_to(
+        expected,
+        (chunk_size, chunk_size, chunk_size, 3, 3),
+    )
+    np.testing.assert_allclose(result, expected)
