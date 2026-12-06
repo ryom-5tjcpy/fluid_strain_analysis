@@ -1,6 +1,18 @@
+import glob
+import os
+from concurrent.futures import ProcessPoolExecutor
+
 import numpy as np
 import pyarrow as pa
+import pyarrow.ipc as ipc
 from numba import njit
+
+
+# DEFINE CONSISTANT VALUE
+# =======================
+NUM_FACES = 6
+NUM_VEL_VARS = 3
+# =======================
 
 
 njit(fastmath=True, cache=True)
@@ -16,7 +28,7 @@ def accumulate_cell_metrics(
         face_vel_sums: np.ndarray,
         face_counts: np.ndarray,
         cell_eps_sums: np.ndarray,
-        cell_counts:np.ndarray
+        cell_counts: np.ndarray
 ):
     """
     Accumulate cell metrics for fluid analysis.
@@ -148,3 +160,127 @@ def compute_velocity_grad_tensor(face_mean_velocities: np.ndarray, chunk_size: i
     dv_dy = (face_mean_velocities[:, :, :, 3, :] - face_mean_velocities[:, :, :, 2, :]) / spacing
     dv_dz = (face_mean_velocities[:, :, :, 5, :] - face_mean_velocities[:, :, :, 4, :]) / spacing
     return np.stack([dv_dx, dv_dy, dv_dz], axis=-1)
+
+
+def _process_file_chunk(file_paths: list[str], num_chunks: int, chunk_size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
+    """
+    Process a chunk of arrow files and accumulate metrics.
+    """
+    local_face_vel_sums = np.zeros(
+        (num_chunks, num_chunks, num_chunks, NUM_FACES, NUM_VEL_VARS), dtype=np.float64
+    )
+
+    local_face_counts = np.zeros(
+        (num_chunks, num_chunks, num_chunks, NUM_FACES), dtype=np.int32
+    )
+
+    local_cell_eps_sums = np.zeros(
+        (num_chunks, num_chunks, num_chunks), dtype=np.float64
+    )
+
+    local_cell_counts = np.zeros(
+        (num_chunks, num_chunks, num_chunks), dtype=np.int32
+    )
+
+    target_columns = ["gnx", "gny", "nn", "u", "v", "w", "eps"]
+    for path in file_paths:
+        with pa.memory_map(path, "r") as source:
+            try:
+                reader = ipc.open_file(source)
+                batches = [reader.get_batch(i).select(target_columns) for i in range(reader.num_batches)]
+            except pa.ArrowInvalid:
+                source.seek(0)
+                reader = ipc.open_stream(source)
+                batches = [b.select(target_columns) for b in reader]
+
+            for batch in batches:
+                x = batch["gnx"].to_numpy(zero_copy_only=True)
+                y = batch["gny"].to_numpy(zero_copy_only=True)
+                z = batch["nn"].to_numpy(zero_copy_only=True)
+                u = batch["u"].to_numpy(zero_copy_only=True)
+                v = batch["v"].to_numpy(zero_copy_only=True)
+                w = batch["w"].to_numpy(zero_copy_only=True)
+                eps = batch["eps"].to_numpy(zero_copy_only=True)
+
+                accumulate_cell_metrics(
+                    x, y, z, u, v, w,
+                    eps, chunk_size,
+                    local_face_vel_sums,
+                    local_face_counts, 
+                    local_cell_eps_sums,
+                    local_cell_counts
+                )
+
+    return (local_face_vel_sums, local_face_counts, local_cell_eps_sums, local_cell_counts)
+
+
+def _split_into_chunks(item: list[str], num_chunks: int) -> list[list[str]]:
+    """
+    Split a list of file paths into chunks for parallel processing.
+    """
+    k, m = np.divmod(len(item), num_chunks)
+    return [item[i * k + min(i, m):(i + 1) * k + min(i + 1, m)] for i in range(num_chunks)]
+
+
+def process_arrow_files_parallel(
+        file_pattern: list[str],
+        grid_size: int, num_chunks: int,
+        max_workers: int | None = None,
+        chunks_per_worker: int = 1
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Process arrow files in parallel and return the velocity gradient tensor and mean epsilon.
+    """
+    file_paths = sorted(glob.glob(file_pattern))
+    total_files = len(file_paths)
+    if total_files == 0:
+        raise ValueError("No files found matching the pattern.")
+
+    if max_workers == None:
+        max_workers = os.cpu_count() or 4
+
+    chunk_size = grid_size // num_chunks
+
+    num_file_chunks = min(total_files, max_workers * chunks_per_worker)
+    file_chunks = _split_into_chunks(file_paths, num_file_chunks)
+
+    total_face_vel_sums = np.zeros(
+        (num_chunks, num_chunks, num_chunks, NUM_FACES, NUM_VEL_VARS), dtype=np.float64
+    )
+
+    total_face_counts = np.zeros(
+        (num_chunks, num_chunks, num_chunks, NUM_FACES), dtype=np.int32
+    )
+
+    total_cell_eps_sums = np.zeros(
+        (num_chunks, num_chunks, num_chunks), dtype=np.float64
+    )
+
+    total_cell_counts = np.zeros(
+        (num_chunks, num_chunks, num_chunks), dtype=np.int32
+    )
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(
+                _process_file_chunk,
+                file_chunk,
+                num_chunks,
+                chunk_size
+            )
+            for file_chunk in file_chunks
+        ]
+
+        for future in futures:
+            face_vel_sums, face_counts, cell_eps_sums, cell_counts = future.result()
+
+            total_face_vel_sums += face_vel_sums
+            total_face_counts += face_counts
+            total_cell_eps_sums += cell_eps_sums
+            total_cell_counts += cell_counts
+
+    face_mean_velocity = compute_face_mean_velocity(total_face_vel_sums, total_face_counts)
+    velocity_grad_tensor = compute_velocity_grad_tensor(face_mean_velocity, chunk_size, grid_size)
+    mean_eps = compute_mean_eps(total_cell_eps_sums, total_cell_counts)
+
+    return (velocity_grad_tensor, mean_eps)

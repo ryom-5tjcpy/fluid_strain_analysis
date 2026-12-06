@@ -1,4 +1,4 @@
-from fluid_analysis_util import cli
+from fluid_strain_analysis import cli
 
 load_dataset_config = cli.load_dataset_config
 init_loader = cli.init_loader

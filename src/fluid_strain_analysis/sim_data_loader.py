@@ -69,7 +69,7 @@ class SimulationDataLoader:
                     col("gny").min().alias("min_gny"),
                     col("gny").max().alias("max_gny"),
                     pl.len().alias("row_count"),
-                ]).collect(streaming=True)
+                ]).collect(engine="streaming")
                 row = stats.row(0, named=True)
                 return {
                     "file": file_path,

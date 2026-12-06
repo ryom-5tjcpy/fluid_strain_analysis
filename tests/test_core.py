@@ -1,6 +1,7 @@
 import numpy as np
 
-from fluid_analysis_util.__core__ import (
+from fluid_strain_analysis.__core__ import (
+    _split_into_chunks,
     accumulate_cell_metrics,
     compute_face_mean_velocity,
     compute_mean_eps,
@@ -189,3 +190,25 @@ def test_compute_velocity_grad_tensor_calculates_velocity_derivatives() -> None:
         (chunk_size, chunk_size, chunk_size, 3, 3),
     )
     np.testing.assert_allclose(result, expected)
+
+
+def test_split_into_chunks_distributes_remainder_to_earlier_chunks() -> None:
+    items = ["a", "b", "c", "d", "e", "f", "g"]
+
+    chunks = _split_into_chunks(items, 3)
+
+    assert chunks == [["a", "b", "c"], ["d", "e"], ["f", "g"]]
+
+
+def test_split_into_chunks_returns_requested_number_of_chunks() -> None:
+    items = ["a", "b"]
+
+    chunks = _split_into_chunks(items, 4)
+
+    assert chunks == [["a"], ["b"], [], []]
+
+
+def test_split_into_chunks_handles_empty_items() -> None:
+    chunks = _split_into_chunks([], 3)
+
+    assert chunks == [[], [], []]
