@@ -1,5 +1,5 @@
 [project]
-name = "fluid-analysis-util"
+name = "fluid-strain-analysis"
 version = "0.1.0"
 description = "Utilities for extracting and analyzing fluid simulation data"
 readme = "README.md"
@@ -10,9 +10,6 @@ dependencies = [
     "polars>=1.42.1",
     "pyarrow>=25.0.0",
 ]
-
-[project.scripts]
-fluid-analysis-util = "fluid_analysis_util.cli:main"
 
 [build-system]
 requires = ["setuptools>=77"]
@@ -25,7 +22,7 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-"fluid_analysis_util" = ["dataset_options.json"]
+"fluid_strain_analysis" = ["dataset_options.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
