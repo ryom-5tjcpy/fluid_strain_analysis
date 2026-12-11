@@ -3,8 +3,8 @@ import numpy as np
 from fluid_strain_analysis.__core__ import (
     _split_into_chunks,
     accumulate_cell_metrics,
-    compute_face_mean_velocity,
-    compute_mean_eps,
+    compute_face_average_velocity,
+    compute_eps_avg,
     compute_velocity_grad_tensor,
 )
 
@@ -106,7 +106,7 @@ def test_accumulate_cell_metrics_groups_points_by_chunk() -> None:
     np.testing.assert_array_equal(cell_eps_sums[:, 0, 0], np.array([10.0, 30.0]))
 
 
-def test_compute_face_mean_velocity_avoids_zero_division() -> None:
+def test_compute_face_average_velocity_avoids_zero_division() -> None:
     face_vel_sums = np.array(
         [
             [[
@@ -117,7 +117,7 @@ def test_compute_face_mean_velocity_avoids_zero_division() -> None:
     )
     face_counts = np.array([[[0, 2]]])
 
-    result = compute_face_mean_velocity(face_vel_sums, face_counts)
+    result = compute_face_average_velocity(face_vel_sums, face_counts)
 
     np.testing.assert_array_equal(
         result,
@@ -130,11 +130,11 @@ def test_compute_face_mean_velocity_avoids_zero_division() -> None:
     )
 
 
-def test_compute_mean_eps_avoids_zero_division() -> None:
+def test_compute_eps_avg_avoids_zero_division() -> None:
     cell_eps_sums = np.array([[5.0, 0.0], [12.0, 18.0]])
     cell_counts = np.array([[1, 0], [3, 2]])
 
-    result = compute_mean_eps(cell_eps_sums, cell_counts)
+    result = compute_eps_avg(cell_eps_sums, cell_counts)
 
     np.testing.assert_array_equal(
         result,

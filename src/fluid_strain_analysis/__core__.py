@@ -1,4 +1,5 @@
 import glob
+import logging
 import os
 from concurrent.futures import ProcessPoolExecutor
 
@@ -13,6 +14,12 @@ from numba import njit
 NUM_FACES = 6
 NUM_VEL_VARS = 3
 # =======================
+
+# Logger
+logger = logging.getLogger(__name__)
+file_handler = logging.FileHandler("fluid_strain_analysis.log")
+logger.addHandler(file_handler)
+logger.setLevel(logging.INFO)
 
 
 njit(fastmath=True, cache=True)
@@ -118,7 +125,7 @@ def accumulate_cell_metrics(
             face_counts[chunk_x, chunk_y, chunk_z, 5] += 1
 
 
-def compute_face_mean_velocity(face_vel_sums, face_counts):
+def compute_face_average_velocity(face_vel_sums, face_counts):
     """
     Compute the mean velocity on each face.
     """
@@ -127,7 +134,7 @@ def compute_face_mean_velocity(face_vel_sums, face_counts):
     return face_mean_velocities
 
 
-def compute_mean_eps(cell_eps_sums, cell_counts):
+def compute_eps_avg(cell_eps_sums, cell_counts):
     """
     Compute the mean epsilon for each cell.
     """
@@ -162,7 +169,11 @@ def compute_velocity_grad_tensor(face_velocities: np.ndarray, chunk_size: int, g
     return np.stack([dv_dx, dv_dy, dv_dz], axis=-1)
 
 
-def _process_file_chunk(file_paths: list[str], num_chunks: int, chunk_size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
+def _process_file_chunk(
+        file_paths: list[str],
+        num_chunks: int,
+        chunk_size: int
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
     """
     Process a chunk of arrow files and accumulate metrics.
     """
@@ -184,14 +195,21 @@ def _process_file_chunk(file_paths: list[str], num_chunks: int, chunk_size: int)
 
     target_columns = ["gnx", "gny", "nn", "u", "v", "w", "eps"]
     for path in file_paths:
+        logger.info(f"Processing file: {path}")
         with pa.memory_map(path, "r") as source:
             try:
                 reader = ipc.open_file(source)
                 batches = [reader.get_batch(i).select(target_columns) for i in range(reader.num_batches)]
+
+                logger.info(f"Processing batches from {path}")
+                logger.info(f"Number of batches: {len(batches)}")
             except pa.ArrowInvalid:
                 source.seek(0)
                 reader = ipc.open_stream(source)
                 batches = [b.select(target_columns) for b in reader]
+
+                logger.info(f"Processing stream from {path}")
+                logger.info(f"Number of batches: {len(batches)}")
 
             for batch in batches:
                 x = batch["gnx"].to_numpy(zero_copy_only=True)
@@ -244,6 +262,9 @@ def process_arrow_files_parallel(
     num_file_chunks = min(total_files, max_workers * chunks_per_worker)
     file_chunks = _split_into_chunks(file_paths, num_file_chunks)
 
+    logger.info(f"Splitting files into {len(file_chunks)} chunks.")
+    logger.info(f"Processing {len(file_chunks)} file chunks in parallel.")
+
     total_face_vel_sums = np.zeros(
         (num_chunks, num_chunks, num_chunks, NUM_FACES, NUM_VEL_VARS), dtype=np.float64
     )
@@ -272,6 +293,7 @@ def process_arrow_files_parallel(
         ]
 
         for future in futures:
+            logger.info(f"Processing file chunk: {future}")
             face_vel_sums, face_counts, cell_eps_sums, cell_counts = future.result()
 
             total_face_vel_sums += face_vel_sums
@@ -279,8 +301,8 @@ def process_arrow_files_parallel(
             total_cell_eps_sums += cell_eps_sums
             total_cell_counts += cell_counts
 
-    face_mean_velocity = compute_face_mean_velocity(total_face_vel_sums, total_face_counts)
-    velocity_grad_tensor = compute_velocity_grad_tensor(face_mean_velocity, chunk_size, grid_size)
-    mean_eps = compute_mean_eps(total_cell_eps_sums, total_cell_counts)
+    face_average_velocity = compute_face_average_velocity(total_face_vel_sums, total_face_counts)
+    velocity_grad_tensor = compute_velocity_grad_tensor(face_average_velocity, chunk_size, grid_size)
+    eps_avg = compute_eps_avg(total_cell_eps_sums, total_cell_counts)
 
-    return (velocity_grad_tensor, mean_eps)
+    return (velocity_grad_tensor, eps_avg)
