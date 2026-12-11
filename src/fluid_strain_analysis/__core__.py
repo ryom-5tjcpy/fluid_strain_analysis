@@ -24,9 +24,19 @@ logger.addHandler(file_handler)
 logger.setLevel(logging.DEBUG)
 
 
-def get_arrow_path_pattern(dataset_name):
+def get_dataset_metadata(dataset_name: str) -> tuple[str, int]:
     """
-    Get the arrow file path pattern for a given dataset name.
+    Get the arrow file path pattern and size for a given dataset name.
+
+    ### Parameters
+    #### dataset_name: str
+        The name of the dataset for which to retrieve metadata.
+
+    ### Returns
+    #### file_pattern: str
+        The pattern for matching arrow files.
+    #### dataset_size: int
+        The size of the dataset.
     """
     try:
         resource = files("fluid_strain_analysis").joinpath("dataset_options.json").read_text()
@@ -37,7 +47,10 @@ def get_arrow_path_pattern(dataset_name):
 
     dataset = dataset_options[dataset_name]
     base_path = f"/mnt/arrow_files/{dataset['data_type']}_{dataset['data_size']}_{dataset['step']}"
-    return f"{base_path}/data/{dataset['data_type']}_{dataset['data_size']}_*.arrow"
+    file_pattern = f"{base_path}/data/{dataset['data_type']}_{dataset['data_size']}_*.arrow"
+    size = dataset['data_size']
+
+    return file_pattern, size
 
 
 njit(fastmath=True, cache=True)
@@ -216,12 +229,17 @@ def _process_file_chunk(
         logger.info(f"Processing file: {path}")
         with pa.memory_map(path, "r") as source:
             try:
+                logger.info(f"Opening file: {path}")
+
                 reader = ipc.open_file(source)
                 batches = [reader.get_batch(i).select(target_columns) for i in range(reader.num_batches)]
 
                 logger.info(f"Processing batches from {path}")
                 logger.info(f"Number of batches: {len(batches)}")
             except pa.ArrowInvalid:
+                logger.error(f"Invalid Arrow file: {path}")
+                logger.info(f"Skipping file: {path}")
+
                 source.seek(0)
                 reader = ipc.open_stream(source)
                 batches = [b.select(target_columns) for b in reader]
@@ -269,7 +287,25 @@ def process_arrow_files_parallel(
         chunks_per_worker: int = 1
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Process arrow files in parallel and return the velocity gradient tensor and mean epsilon.
+    Process arrow files in parallel and return the velocity gradient tensor and the dissipation rate average.
+
+    ### Parameters
+    #### file_pattern: list[str]
+        A list of file paths to process.
+    #### grid_size: int
+        The size of the grid.
+    #### num_chunks: int
+        The number of chunks to split the grid into.
+    #### max_workers: int | None
+        The maximum number of worker processes to use.
+    #### chunks_per_worker: int
+        The number of chunks to assign to each worker.
+
+    ### Returns
+    #### velocity_grad_tensor: np.ndarray
+        The computed velocity gradient tensor.
+    #### eps_avg: np.ndarray
+        The computed dissipation rate average.
     """
     file_paths = sorted(glob.glob(file_pattern))
     total_files = len(file_paths)
