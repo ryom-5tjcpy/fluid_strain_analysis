@@ -19,7 +19,7 @@ NUM_VEL_VARS = 3
 logger = logging.getLogger(__name__)
 file_handler = logging.FileHandler("fluid_strain_analysis.log")
 logger.addHandler(file_handler)
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 
 njit(fastmath=True, cache=True)
@@ -219,6 +219,10 @@ def _process_file_chunk(
                 v = batch["v"].to_numpy(zero_copy_only=True)
                 w = batch["w"].to_numpy(zero_copy_only=True)
                 eps = batch["eps"].to_numpy(zero_copy_only=True)
+
+                logger.debug(f"gnx: {x}")
+                logger.debug(f"gny: {y}")
+                logger.debug(f"nn: {z}")
 
                 accumulate_cell_metrics(
                     x, y, z, u, v, w,
