@@ -1,7 +1,9 @@
 import glob
+import json
 import logging
 import os
 from concurrent.futures import ProcessPoolExecutor
+from importlib.resources import files
 
 import numpy as np
 import pyarrow as pa
@@ -20,6 +22,22 @@ logger = logging.getLogger(__name__)
 file_handler = logging.FileHandler("fluid_strain_analysis.log")
 logger.addHandler(file_handler)
 logger.setLevel(logging.DEBUG)
+
+
+def get_arrow_path_pattern(dataset_name):
+    """
+    Get the arrow file path pattern for a given dataset name.
+    """
+    try:
+        resource = files("fluid_strain_analysis").joinpath("dataset_options.json").read_text()
+        dataset_options = json.loads(resource)
+    except Exception:
+        with open("dataset_options.json", "r") as f:
+            dataset_options = json.load(f)
+
+    dataset = dataset_options[dataset_name]
+    base_path = f"/mnt/arrow_files/{dataset['data_type']}_{dataset['data_size']}_{dataset['step']}"
+    return f"{base_path}/data/{dataset['data_type']}_{dataset['data_size']}_*.arrow"
 
 
 njit(fastmath=True, cache=True)

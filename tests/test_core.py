@@ -6,6 +6,7 @@ from fluid_strain_analysis.__core__ import (
     compute_face_average_velocity,
     compute_eps_avg,
     compute_velocity_grad_tensor,
+    get_arrow_path_pattern
 )
 
 
@@ -212,3 +213,9 @@ def test_split_into_chunks_handles_empty_items() -> None:
     chunks = _split_into_chunks([], 3)
 
     assert chunks == [[], [], []]
+
+
+def test_arrow_path_pattern():
+    result = get_arrow_path_pattern("keta2_4096")
+
+    assert result == "/mnt/arrow_files/keta2_4096_12800/data/keta2_4096_*.arrow"
