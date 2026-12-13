@@ -232,7 +232,8 @@ def _process_file_chunk(
                 logger.info(f"Opening file: {path}")
 
                 reader = ipc.open_file(source)
-                batches = [reader.get_batch(i).select(target_columns) for i in range(reader.num_batches)]
+                num_batches = reader.num_record_batches
+                batches = [reader.get_batch(i).select(target_columns) for i in range(num_batches)]
 
                 logger.info(f"Processing batches from {path}")
                 logger.info(f"Number of batches: {len(batches)}")
