@@ -8,7 +8,7 @@ from fluid_strain_analysis import *
 def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=str, help="Dataset name")
-    parser.add_argument("chunk_size", type=int, default=64, help="Chunk size")
+    parser.add_argument("num_chunks", type=int, default=64, help="Number of chunks")
     parser.add_argument("--workers", type=int, required=False, help="")
     return parser.parse_args()
 
@@ -21,11 +21,11 @@ def main():
     vel_grad_tensor, eps = process_arrow_files_parallel(
         file_pattern=dataset_pattern,
         grid_size=dataset_size,
-        num_chunks=args.chunk_size,
+        num_chunks=args.num_chunks,
         max_workers=args.workers
     )
 
-    output = f"{args.dataset}_{args.chunk_size}"
+    output = f"{args.dataset}_{args.num_chunks}"
 
     np.savez_compressed(f"{output}.npz", vel_grad_tensor=vel_grad_tensor, eps=eps)
 
