@@ -9,6 +9,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=str, help="Dataset name")
     parser.add_argument("num_chunks", type=int, default=64, help="Number of chunks")
+    parser.add_argument("use_representative_points", type=bool, default=False, help="Whether to use representative points")
     parser.add_argument("--workers", type=int, required=False, help="")
     return parser.parse_args()
 
@@ -18,12 +19,20 @@ def main():
 
     dataset_pattern, dataset_size = get_dataset_metadata(args.dataset)
 
-    vel_grad_tensor, eps = process_arrow_files_parallel(
-        file_pattern=dataset_pattern,
-        grid_size=dataset_size,
-        num_chunks=args.num_chunks,
-        max_workers=args.workers
-    )
+    if args.use_representative_points:
+        vel_grad_tensor, eps = process_arrow_files_parallel_rep(
+            file_pattern=dataset_pattern,
+            grid_size=dataset_size,
+            num_chunks=args.num_chunks,
+            max_workers=args.workers
+        )
+    else:
+        vel_grad_tensor, eps = process_arrow_files_parallel_avg(
+            file_pattern=dataset_pattern,
+            grid_size=dataset_size,
+            num_chunks=args.num_chunks,
+            max_workers=args.workers
+        )
 
     output = f"{args.dataset}_{args.num_chunks}"
 
