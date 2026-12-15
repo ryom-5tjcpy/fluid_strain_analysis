@@ -21,7 +21,7 @@ NUM_VEL_VARS = 3
 logger = logging.getLogger(__name__)
 file_handler = logging.FileHandler("fluid_strain_analysis.log")
 logger.addHandler(file_handler)
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 
 
 def get_dataset_metadata(dataset_name: str) -> tuple[str, int]:
@@ -226,7 +226,7 @@ def _process_file_chunk(
 
     target_columns = ["gnx", "gny", "nn", "u", "v", "w", "eps"]
     for path in file_paths:
-        logger.info(f"Processing file: {path}")
+        logger.debug(f"Processing file: {path}")
         with pa.memory_map(path, "r") as source:
             try:
                 logger.info(f"Opening file: {path}")
@@ -235,18 +235,18 @@ def _process_file_chunk(
                 num_batches = reader.num_record_batches
                 batches = [reader.get_batch(i).select(target_columns) for i in range(num_batches)]
 
-                logger.info(f"Processing batches from {path}")
-                logger.info(f"Number of batches: {len(batches)}")
+                logger.debug(f"Processing batches from {path}")
+                logger.debug(f"Number of batches: {len(batches)}")
             except pa.ArrowInvalid:
                 logger.error(f"Invalid Arrow file: {path}")
-                logger.info(f"Skipping file: {path}")
+                logger.debug(f"Skipping file: {path}")
 
                 source.seek(0)
                 reader = ipc.open_stream(source)
                 batches = [b.select(target_columns) for b in reader]
 
-                logger.info(f"Processing stream from {path}")
-                logger.info(f"Number of batches: {len(batches)}")
+                logger.debug(f"Processing stream from {path}")
+                logger.debug(f"Number of batches: {len(batches)}")
 
             for batch in batches:
                 x = batch["gnx"].to_numpy(zero_copy_only=True)
@@ -256,10 +256,6 @@ def _process_file_chunk(
                 v = batch["v"].to_numpy(zero_copy_only=True)
                 w = batch["w"].to_numpy(zero_copy_only=True)
                 eps = batch["eps"].to_numpy(zero_copy_only=True)
-
-                logger.debug(f"gnx: {x}")
-                logger.debug(f"gny: {y}")
-                logger.debug(f"nn: {z}")
 
                 accumulate_cell_metrics(
                     x, y, z, u, v, w,
@@ -352,7 +348,7 @@ def process_arrow_files_parallel(
         ]
 
         for future in futures:
-            logger.info(f"Processing file chunk: {future}")
+            logger.debug(f"Processing file chunk: {future}")
             face_vel_sums, face_counts, cell_eps_sums, cell_counts = future.result()
 
             total_face_vel_sums += face_vel_sums
