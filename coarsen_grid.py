@@ -9,7 +9,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser()
     parser.add_argument("dataset", type=str, help="Dataset name")
     parser.add_argument("num_chunks", type=int, default=64, help="Number of chunks")
-    parser.add_argument("use_representative_points", type=bool, default=False, help="Whether to use representative points")
+    parser.add_argument("--use_representative_points", "--use_rep", action="store_true", help="Whether to use representative points")
     parser.add_argument("--workers", type=int, required=False, help="")
     return parser.parse_args()
 
