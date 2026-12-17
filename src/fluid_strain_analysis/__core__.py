@@ -554,7 +554,6 @@ def process_arrow_files_parallel_rep(
             executor.submit(
                 _worker_task,
                 file_chunk,
-                grid_size,
                 num_chunks,
                 chunk_size
             ) for file_chunk in file_chunks
