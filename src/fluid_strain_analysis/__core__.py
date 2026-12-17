@@ -461,9 +461,9 @@ def extract_cell_metrics(
 
 
 def _worker_task(file_paths: list[str], num_chunks: int, chunk_size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    local_face_velocities = np.zeros((num_chunks, num_chunks, num_chunks, 6, 3))
-    local_cell_eps_sums = np.zeros((num_chunks, num_chunks, num_chunks))
-    local_cell_counts = np.zeros((num_chunks, num_chunks, num_chunks))
+    local_face_velocities = np.zeros((num_chunks, num_chunks, num_chunks, 6, 3), dtype=np.float64)
+    local_cell_eps_sums = np.zeros((num_chunks, num_chunks, num_chunks), dtype=np.float64)
+    local_cell_counts = np.zeros((num_chunks, num_chunks, num_chunks), dtype=np.int32)
 
     target_columns = ["gnx", "gny", "nn", "u", "v", "w", "eps"]
     for file_path in file_paths:
