@@ -411,7 +411,7 @@ def extract_cell_metrics(
     """
     n = len(x)
     last_idx = chunk_size - 1
-    mid_idx = chunk_size // 2 - 1
+    mid_idx = (chunk_size - 1) // 2
 
     for i in range(n):
         x_i = x[i] - 1
