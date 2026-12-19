@@ -58,7 +58,7 @@ def get_dataset_metadata(dataset_name: str) -> tuple[str, int]:
     return file_pattern, size
 
 
-njit(fastmath=True, cache=True)
+@njit(fastmath=True, cache=True)
 def accumulate_cell_metrics(
         x: np.ndarray,
         y: np.ndarray,
